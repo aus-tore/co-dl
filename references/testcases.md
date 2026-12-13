@@ -2,6 +2,13 @@
 
 > 记录已验证用例与回归清单，用于 Skill 迭代时回归。所有用例在 Windows 11 / Python 3.14 / 开加速器网络环境下实测。
 
+## 目录
+- 测试环境
+- 一、已验证用例（实测通过）
+- 二、回归用例清单（每次迭代跑）
+- 三、边界与安全用例（预期行为）
+- 四、已知降级场景（设计如此，非 bug）
+
 ## 测试环境
 - OS：Windows 11 build 26300，arch x64
 - Python：`D:\Python3.14\python.exe`（requests 2.34.2、truststore 已装）
