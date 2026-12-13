@@ -44,7 +44,7 @@ co-dl 会自动检测，不用你自己查。但如果你想手动装，先看�
 
 ---
 
-## 路线 A：你的电脑有 winget（最省事，复制一条命令）
+## 路线 A：你的电脑有 winget（先下载，再确认安装）
 
 Windows 10/11 较新的版本自带 winget。co-dl 检测到后会推荐这条路线。
 
@@ -58,17 +58,17 @@ Windows 10/11 较新的版本自带 winget。co-dl 检测到后会推荐这条�
 ### A-2. 复制下面这行命令，粘贴进去
 
 ```
-winget install --id Python.Python.3.12 -e --accept-source-agreements --accept-package-agreements
+winget download --id Python.Python.3.12 -e --architecture x64 --accept-source-agreements --accept-package-agreements --download-directory ".\co-dl-python"
 ```
 
 - 怎么粘贴：在黑色窗口里**右键一下**就自动粘贴了（或按 `Ctrl + V`）
-- 粘贴好后按 **回车键** 执行
+- 这条命令只下载，不安装；文件在当前目录的 `co-dl-python` 子目录。
+- 示例按 x64；ARM64 电脑把 `--architecture x64` 改为 `--architecture arm64`，x86 则改为 `x86`。
 
-### A-3. 等待安装
+### A-3. 按你的选择安装
 
-- 窗口会滚动显示进度，可能需要 1–3 分钟
-- 期间如果弹出「是否允许此应用更改你的设备」，点 **「是」**
-- 看到「已成功安装」字样就装好了
+- 让 co-dl 自动安装：先听完整风险说明，第二次明确回复「仍要执行」后，由 co-dl 校验并运行安装包。
+- 手动安装：打开上述目录，按路线 B 的 B-2 操作，务必勾选 **Add python.exe to PATH**。
 
 ### A-4. 关掉这个窗口，重新打开一个新的
 
@@ -120,7 +120,7 @@ co-dl 会自动帮你从 python.org 官方下载匹配你架构的安装包，�
 
 ## 第 3 步：装两个小库（requests 和 truststore）
 
-装好 Python 后，co-dl 会**自动**帮你装这两个库，你不用动手。
+装好 Python 后，co-dl 会先下载这两个库。你选择自动安装并完成第二次风险确认时，它才从本地下载目录安装；选择仅下载时会报告 wheel 位置和手动命令。
 
 如果你想自己手动装（或自动装失败了）：
 
@@ -181,7 +181,7 @@ A：99% 是没重开新窗口。把所有黑色窗口都关掉，重新开一个
 A：你的系统没有 winget，走路线 B 手动下载安装。或者先从微软商店装「应用安装程序」（App Installer）就有 winget 了。
 
 **Q：下载 Python 很慢或下不动？**
-A：python.org 在国内有时偏慢。可以等 co-dl 自动用镜像，或换个时间重试；也可以用国内镜像站（如华为云、淘宝）搜 Python 下载，但要确认是官方版本。
+A：python.org 在国内有时偏慢。让 co-dl 重试官方直链，或稍后再试；不要把第三方“Python 绿色版”当替代品。镜像只能在确认是同一官方资产时用于传输加速，不能用来重新选择版本或发布者。
 
 **Q：一定要装 7-Zip 吗？**
 A：不必须。.zip 格式的压缩包 Python 自带就能解压。只有当你要下 .7z 或 .rar 格式的绿色软件时才需要 7-Zip。需要的话 co-dl 会给你官方直链，手动装一下即可。

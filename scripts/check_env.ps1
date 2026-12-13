@@ -38,7 +38,8 @@ if ((-not $Force) -and (-not $Check) -and (Test-Path -LiteralPath $cacheFile)) {
 }
 
 # ===================== 系统信息 =====================
-$procArch = $env:PROCESSOR_ARCHITECTURE
+$procArch = $env:PROCESSOR_ARCHITEW6432
+if ([string]::IsNullOrWhiteSpace($procArch)) { $procArch = $env:PROCESSOR_ARCHITECTURE }
 $arch = switch -Wildcard ($procArch) {
     "AMD64" { "x64" }
     "ARM64" { "arm64" }

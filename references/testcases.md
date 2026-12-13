@@ -117,14 +117,14 @@ python -u extract.py --src "<某.7z>" --dest "<目标目录>"
 | GitHub API 不可达（超时/限流） | resolve 输出 `error` + `fallback` 官网链接；Skill 降级用 WebFetch 解析页面 |
 | 所有候选源均不可达 | co_dl 输出 error「所有候选源均不可达」；Skill 返回官网链接让用户手动下载 |
 | 命中黑名单下载站 | Skill 直接丢弃该链接，重新找官方源 |
-| 下载文件无数字签名 | Skill 明确警告，不自动运行 |
+| 下载文件无数字签名 | 自动安装前完整警告；第二次明确“仍要执行”并记录 unsigned 后才可继续，HashMismatch 不可覆盖 |
 | 链接返回 HTML（非文件） | Skill 检测 Content-Type 为 text/html 时放弃该源 |
 | 测试版资产（alpha/beta/rc） | 默认排除；用户加 `--want-prerelease` 才允许 |
 | 源码包（source/src/archive） | 排除，不当安装包给用户 |
 | D 盘不存在 | sysinfo `d_drive_exists=false`，绿色包解压目标回退 `<download_dir>\<软件名>`，不写 D 盘 |
 | 解压目标目录非空 | extract.py 默认拒绝覆盖并报错，用户确认后才加 `--force` |
 | 7z/rar 无解压工具 | extract.py 返回 `need_manual`，提示手动解压，不自动下载/安装 7-Zip |
-| 安装包下载完成 | 报告大小与建议路径，不自动运行安装包 |
+| 安装包下载完成 | autoInstall=false 时报告路径与手动操作；true 时按已确认计划安装并重跑同一 detect |
 
 ---
 
@@ -132,3 +132,30 @@ python -u extract.py --src "<某.7z>" --dest "<目标目录>"
 - **VSCode**：GitHub release 无 Windows 构建资产 → Skill 降级到 `code.visualstudio.com` 官网解析直链。
 - **Python**：Windows 安装包在 `python.org`，不在 GitHub（cpython 只放源码）→ Skill 走官网域名白名单。
 - **7-Zip**：`7-zip.org` 在部分网络不可达 → 用官方直链作首源，必要时返回官网引导手动下载；不使用第三方镜像的 7z 安装包（安全风险）。
+
+---
+
+## 五、融合编排确定性模拟（本次升级）
+
+运行：
+
+```
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\Test-CoDlPlan.ps1
+```
+
+测试在临时目录复制运行库并替换下载、签名和安装函数，不访问真实安装源、不运行真实安装器。通过标准：
+
+| 用例 | 可观察结果 |
+|------|------------|
+| WhatIf | 只检测并输出 what_if，不创建下载目录 |
+| 并行获取与独立回退 | 三个获取任务全部进入并行屏障；beta 命令行失败后独立走 co-dl |
+| 两阶段自动安装 | 安装顺序 alpha → beta → payload；payload 获取前两个前置复测标记均已存在 |
+| 必需项复测失败 | 安装器退出 0 仍判 needs_manual，本体 not_run_prerequisite_failed |
+| 哈希不匹配 | status=hard_stop、退出码 2，不启动安装器 |
+| 可选前置失败 | 首次 optional_prerequisites_failed、退出码 10；显式允许后 completed_with_warnings |
+| 风险覆盖 | 无哈希且未签名先 needs_override；精确第二次确认后记录两项覆盖并执行模拟安装 |
+| 黑名单来源 | 在下载和安装前 hard_stop |
+| 文件名路径穿越 | `..\payload.msi` 被拒绝，不能离开已确认下载目录 |
+| 非布尔安装模式 | 字符串 `"false"` 返回 invalid_plan，不能冒充 JSON false |
+
+本次实际执行结果：上述 10 组全部 PASS。该结果只属于**确定性模拟**，不代表真实软件安装验证。

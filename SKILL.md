@@ -1,12 +1,12 @@
 ---
 name: co-dl
-description: 安全下载 Windows 软件、AI 技能(skill)、IDE/浏览器插件、开发环境与运行时。仅从官方可信渠道取直链，自动匹配架构/版本，多线程加速+断点续传并校验完整性与签名。触发：下载软件、安全下载、官方直链、纯净版、绿色版、免安装、下载 skill、下载插件、装环境。不触发：普通网页浏览、已给直链只需保存、下载视频/文档/图片等非可执行资源。
+description: 安全下载 Windows 软件、AI 技能(skill)、IDE/浏览器插件、开发环境与运行时，并在确认后编排前置检测、并行下载、顺序安装与安装后复测。仅从官方或权威渠道确定资产，多线程加速+断点续传并校验。触发：下载软件、安全下载、官方直链、绿色版、下载 skill、下载插件、装环境、自动安装。不触发：普通网页浏览、非可执行资源或破解付费软件。
 ---
 
 # CO-DL：官方纯净下载 Skill
 
 ## 解决的问题
-浏览器搜软件 → 点进第三方下载站 → 下载到捆绑推广软件甚至病毒。本 Skill 强制只从**官方可信渠道**取直链，**多线程加速 + 断点续传**下载，**校验完整性**，并对抗国外源不稳定。
+浏览器搜软件 → 点进第三方下载站 → 下载到捆绑推广软件甚至病毒。本 Skill 只从**官方或权威渠道**确定资产，使用**多线程加速 + 断点续传**下载并校验；对明确声明的前置提供“并行获取、顺序安装、安装后复测”的可选编排。镜像只负责传输同一官方资产，不是可信性依据。
 
 ## 使用边界
 **Use this skill when（启用）：**
@@ -25,12 +25,12 @@ description: 安全下载 Windows 软件、AI 技能(skill)、IDE/浏览器插�
 - 用户请求：目标名称 + 类别（软件 / skill / 插件 / 环境）
 - 环境缓存：`%LOCALAPPDATA%\co-dl\env.json`（Step -1 产出），提供 `python` / `skill_dir` / `arch` / `download_dir` / `portable_root` / `ready`
 
-**输出（Output）：** 每次下载结束给出结构化结果
-- `status`：success / failed / need_manual
-- `path`：下载或解压后的文件路径
-- `sha256`：文件哈希（若计算）
-- `signature`：数字签名校验结果（exe/msi）
-- `next_action`：用户下一步应做的事（如「双击安装」「在 IDE 中从 VSIX 安装」）
+**输出（Output）：** 每次执行结束给出结构化结果
+- `status`：succeeded / completed_with_warnings / needs_override / optional_prerequisites_failed / needs_manual / reboot_required / cancelled / hard_stop / failed
+- `path`：每个前置和本体各自的下载或解压路径，不能用单个路径代替全部结果
+- `sha256` / `signature`：实际哈希与 EXE/MSI 签名结果
+- `retest`：passed / failed / not_declared / not_applicable
+- `next_action`：手动安装、二次风险确认、接受可选失败、重启或特殊类型的官方操作
 
 ## 下载对象分类与路由
 
@@ -38,20 +38,22 @@ description: 安全下载 Windows 软件、AI 技能(skill)、IDE/浏览器插�
 
 | 类别 | 典型例子 | 源规则 | 落位方式 |
 |------|----------|--------|----------|
-| **软件** | 7-Zip、VS Code、Notepad++、Chrome | sources.md 一~五节 | 解压到 PortableSoft / 提示手动安装 |
-| **AI 技能 skill** | openai/skills 中的某个 skill、skills.sh 上的 skill、本地含 SKILL.md 的目录 | sources.md 第六节 | 装到全局或项目 skill 目录 |
-| **插件 / 扩展** | VS Code `.vsix`、浏览器扩展 | sources.md 第七节 | `.vsix` 提示用 IDE 安装；浏览器引导到官方商店 |
-| **开发环境 / 运行时** | Python、Node、Go、JDK、conda、uv、docker 镜像 | sources.md 第八节 | 提示手动安装；docker 镜像走 `docker pull` |
+| **软件** | 7-Zip、VS Code、Notepad++、Chrome | sources.md 一~五节 | 便携包解压；安装包由用户选择自动安装或仅下载 |
+| **AI 技能 skill** | openai/skills 中的某个 skill、skills.sh 上的 skill、本地含 SKILL.md 的目录 | sources.md 第六节 | 说明特殊类型并确认后按 skill-creator 校验落位，不执行脚本 |
+| **插件 / 扩展** | VS Code `.vsix`、浏览器扩展 | sources.md 第七节 | 官方支持的自动操作需两次确认；否则手动安装或官方商店引导 |
+| **开发环境 / 运行时** | Python、Node、Go、JDK、conda、uv、docker 镜像 | sources.md 第八节 | 安装包走通用编排；Docker 说明后走官方 `docker pull` |
 
 > 分类不清时先问用户一句（如「下载 Python 环境」可能指安装包，也可能指建虚拟环境），避免误下。
 
 ## 前置脚本与规则库
 - **环境检测**：`scripts/check_env.ps1`（纯 PowerShell，不依赖 Python）→ 输出 JSON 并缓存到 `%LOCALAPPDATA%\co-dl\env.json`，含 `skill_dir` / `python` / `arch` / `os` / `download_dir` / `portable_root` / `ready` / `missing`。**所有路径与解释器均来自此缓存，禁止硬编码。**
-- **环境补齐**：`scripts/setup.ps1`（纯 PowerShell）→ 检测到缺失项后自动/引导补齐；安装直链按本机架构动态匹配（不写死）。
+- **环境补齐**：`scripts/setup.ps1`（纯 PowerShell）→ 仅用于 co-dl 引擎自身裸环境自举；先命令行下载，用户选择自动安装并完成风险确认后才执行。
 - 系统信息：`scripts/sysinfo.ps1`（旧版，字段已被 check_env 覆盖，保留兼容）。
 - 下载器：`scripts/co_dl.py`（多线程分片 + 断点续传 + 多源切换 + SSL 系统证书），依赖 Python ≥3.10 + requests + truststore。
+- **通用协调器**：`scripts/Invoke-CoDlPlan.ps1` + `scripts/CoDl.Runtime.psm1`，自包含实现前置检测、逐对象回退、并行获取、顺序安装和复测，不依赖 MPB 目录。
+- **模拟回归**：`scripts/Test-CoDlPlan.ps1`，使用临时模拟函数，不真实安装。
 - 解压工具：`scripts/extract.py`（zip 内置解压；7z/rar 检测系统 7-Zip/WinRAR，无则提示手动）。
-- 规则库：`references/sources.md`、`references/matching.md`；安装引导：`references/setup_guide.md`。
+- 规则库：`references/sources.md`、`references/matching.md`；完整编排、计划结构、风险覆盖和硬停止见 [orchestration.md](references/orchestration.md)；自举引导见 `references/setup_guide.md`。
 
 ---
 
@@ -70,11 +72,10 @@ co-dl 的下载器依赖 Python ≥3.10 + requests + truststore。开始任何�
      ```
      解析输出 JSON，取上述字段备用。
 2. **若 `ready=false`（存在 required 缺失项）**：
-   - 向用户展示：系统 / 架构、缺失项列表（`missing` 字段）。
-   - 若宿主支持**交互式 UI**（弹窗 / 分步提问 / 选项卡）：用它一步步引导用户补齐，流程参考 `references/setup_guide.md`。
-   - 纯对话环境：输出 setup_guide.md 对应步骤，并执行 `scripts/setup.ps1` 帮能帮的部分（自动 pip 装库 / winget 装 Python / 按本机架构下载安装包到下载目录）。
-   - ⚠️ **安全红线**：不自动运行任何 `.exe` / `.msi` 安装包，下载后提示用户手动双击；winget install 属于系统包管理器，在告知用户后执行。
-   - 补齐后重跑 check_env 更新缓存，`ready=true` 再继续。
+   - 向用户展示系统、架构、缺失项和用途，并询问选择“自动安装”还是“仅下载”。这是 co-dl 引擎自身的自举，不得与项目前置混为一谈。
+   - 自动安装：第一次说明官方包无固定哈希等风险，第二次取得明确“仍要执行”后，运行 `setup.ps1 -AutoInstall -RiskOverrideConfirmation "仍要执行"`。脚本先 `winget download` / `pip download`，不在命令行下载阶段安装。
+   - 仅下载：运行 `setup.ps1`（不加 `-AutoInstall`），汇报各文件位置、用途和手动操作。
+   - 补齐后重跑 check_env 更新缓存，`ready=true` 再继续；安装器退出 0 但检测未通过仍算失败。
 3. **路径纪律**：后续所有命令的路径一律用缓存字段替换，**禁止硬编码** `D:\Python3.14`、`C:\Users\x1339\...`、`D:\PortableSoft`：
    - Python 解释器 → 缓存的 `python`
    - skill 脚本路径 → 缓存的 `skill_dir`\scripts\xxx
@@ -82,101 +83,72 @@ co-dl 的下载器依赖 Python ≥3.10 + requests + truststore。开始任何�
    - 绿色包解压根 → 缓存的 `portable_root`（为 null 时回退 `download_dir`）
    - 架构匹配 → 缓存的 `arch`
 
-### Step 0：对象分类
-按上方「下载对象分类与路由」判定类别。**软件 / 环境**走完整 Step1~5；**skill** 的落位见 Step 5-skill；**插件**的落位见 Step 5-插件。后续每步都按该类别选对应的源规则与匹配规则。
+### Step 0：对象分类与特殊类型说明
+按「下载对象分类与路由」判定类别。skill、IDE/浏览器扩展、Docker 先说明类型、官方地址、官方支持的对应操作及影响；用户同意后才执行。通用协调器只处理普通 EXE/MSI 和 `installer=none` 的下载对象，绝不把特殊包当普通安装程序运行。
 
-### Step 1：触发确认
-向用户确认（能用默认值就不打断）：
-1. **软件名**（用户已说则直接用）
-2. **下载存放目录**（安装包/压缩包先下载到哪）：默认 = check_env 缓存的 `download_dir`（系统下载目录，如 `C:\Users\<用户名>\Downloads`）；若缓存的 `d_drive_exists=true`，额外提供选项 `portable_root`（通常为 `D:\PortableSoft`）。用户可直接输入任意自定义路径，或说"浏览"触发文件夹选择对话框选位置。
-3. **解压/安装目标**（下载完成后放哪/装哪）：
-   - 绿色压缩包（.zip/.7z/.rar）：默认解压到 `<portable_root>\<软件名>`（D 盘存在时即 `D:\PortableSoft\<软件名>`），否则回退 `<download_dir>\<软件名>`
-   - 安装包（.exe/.msi/.msix）：不自动安装，下载后提示建议安装路径，由用户手动运行
-4. **偏好**：安装版 vs 便携版？最新稳定版 vs LTS？（不指定默认：最新稳定版 + 安装版）
+### Step 1：识别前置并询问安装方式
+1. 只从项目官方文档、机器可读清单或用户明确声明提取前置，不从 `import`、文件名或经验猜测。未发现声明时如实说“未发现明确前置声明”，不断言无前置。
+2. 按 `references/orchestration.md` 为每个前置和本体整理 `detect`，运行同一检测，区分已满足、明确缺失和无法确定。
+3. 有明确缺失前置时，询问是否自动安装缺失前置及项目本体；没有明确缺失前置时，直接确认本体保存位置，再询问下载后是否自动安装。
+4. 用户拒绝自动安装时，全部对象只下载；不得借“命令行包管理器”名义变向安装。
 
-系统信息已在 Step -1 的 check_env 缓存（`%LOCALAPPDATA%\co-dl\env.json`）中，直接读取 `arch`（架构匹配）、`download_dir`（默认下载目录）、`d_drive_exists` 与 `portable_root`（绿色包默认解压根目录）字段使用，无需重复运行 sysinfo。
+### Step 2：检索官方资产并确认计划
+1. 查 `references/sources.md`，用 WebSearch/WebFetch、官方 GitHub Releases API 或官方包管理器元数据确认官网、发布者、版本和资产。
+2. 用 `references/matching.md` 匹配当前 `arch`、稳定版本与包类型。直接资产必须有官方 `officialHosts`；GitHub 必须固定官方 `repo` 和确切 `tag`。
+3. 每个对象分别确定“命令行仅下载 → 不支持/失败则 co-dl → 校验”的计划。目前命令行实现为 `winget download`，不得改成 `winget install` / `choco install`。
+4. 官方 URL 排第一；gh-proxy 等仅作为同一官方 GitHub Release 资产的传输候选，不能作为来源可信性依据。
+5. 下载前逐项展示名称、用途、版本、架构、官方来源、预计大小、保存位置；安装包另展示安装方式、权限与复测。便携包确认解压目标，默认 `<portable_root>\<软件名>`，无 D 盘时回退 `<download_dir>\<软件名>`。
+6. 按 orchestration.md 生成确切 JSON 计划。EXE/MSI 的自定义静默参数必须附厂商文档 `silentArgsSource`，不猜参数。
 
-### Step 2：官方源检索（AI 主导 + 规则库约束）
-1. 查 `references/sources.md` 白名单，看该软件是否已有官方域名记录。
-2. 用 WebSearch 搜「<软件名> 官方下载 / official download」，定位**官网域名**。
-3. 用 WebFetch 打开官网下载页，或直接调用 GitHub Releases API：
-   - 若软件在 GitHub：`https://api.github.com/repos/<owner>/<repo>/releases/latest`，取 `assets[].browser_download_url`
-   - 若在官网：从页面 HTML 提取下载直链（`href` 指向 `.exe/.msi/.zip` 等）
-4. 用 `references/matching.md` 筛选：排除非 Windows / 源码 / 测试版，按架构、包类型选最优资产。
-5. **安全校验**：选中的直链域名必须在白名单内；若命中 `sources.md` 黑名单，立即丢弃重新找。
-6. 生成候选源列表：官方直链 + 镜像加速前缀（见 `sources.md` 第三节）。
+### Step 3：风险确认与 WhatIf
+- 命中官方包无哈希、未签名、未知签名者、无静默参数需交互安装或特殊类型官方自动操作时，第一次完整说明风险及人工备选；只有第二次用户明确回复“仍要执行”，才记录对应覆盖并执行。硬停止绝不询问覆盖。
+- 先运行无 `-Execute` 的协调器 WhatIf，检查计划和当前检测；WhatIf 不下载、不安装、不写运行状态。
+- 用户已确认计划后加 `-Execute` 运行。不得把 WhatIf 或模拟测试汇报成真实安装。
 
-> 找不到官方直链时：返回官网首页引导用户自行下载，**绝不**用第三方站链接充数。
+### Step 4：两阶段执行
+**自动安装（`autoInstall=true`）：**
+1. 所有缺失前置并行获取与校验，每个对象独立回退。
+2. 下载完成后按 `dependsOn` 顺序逐个安装；每次安装后刷新 PATH，重跑同一 `command` / `registry` / `file` 检测。安装器退出 0 但检测失败仍失败。
+3. 必需项失败或待风险确认时阻止本体；可选项失败返回 `optional_prerequisites_failed`，询问后才可以 `-AllowOptionalFailure` 继续。
+4. 必需前置全部满足并复测后，才独立获取、校验和安装本体。本体有检测声明则复测，无则明确 `retest=not_declared`。
+5. `3010` 停止并要求重启；`1223` 按权限取消；其他错误先读日志，不盲目重试。
 
-### Step 3：参数确认
-向用户展示（简洁）：
-- 软件名 / 版本 / 架构匹配结果
-- 下载存放目录 + 解压/安装目标（按包类型）
-- 候选源（官方 + 镜像）
-- 预计文件大小（若已知，resolve 或 HEAD 探测所得）
+**仅下载（`autoInstall=false`）：** 所有缺失前置与本体并行获取，绝不运行安装器；逐项报告位置、用途、校验与手动操作。
 
-让用户确认后再下载。用户可修改版本/下载目录/解压目标/是否便携版。
+### Step 5：校验与特殊收尾
+- 通用协调器已检查文件存在性、声明大小、SHA-256 和 EXE/MSI Authenticode。`HashMismatch`、无效签名、架构不兼容和非官方来源均硬停止。
+- 便携 `.zip/.7z/.rar` 使用现有 `extract.py` 解压到已确认目标；无 7z/rar 工具时给出手动操作，不擅自新增前置。
+- **AI skill**：按 skill-creator Install 校验和原子落位；只读文件，不执行第三方 skill 脚本。全局位置必须匹配当前产品 CN/International，项目位置由用户明确选择。
+- **IDE 扩展**：只有官方 IDE/CLI 明确支持且用户完成两次确认才自动操作；否则报告 `.vsix` 路径并提示“从 VSIX 安装”。
+- **浏览器扩展**：只引导官方商店，不直抓第三方 `.crx/.xpi`。
+- **Docker**：说明镜像、tag、发布者与官方命令影响，用户两次确认后才执行 `docker pull`。
 
-### Step 4：调用下载器
-构造命令（多源用逗号分隔或多次 `--url`，下载器会按序自动切换）。**`python` 路径与脚本路径均取自 Step -1 缓存，禁止硬编码**：
-```
-& "<缓存的 python>" -u "<缓存的 skill_dir>\scripts\co_dl.py" `
-  --url "<官方直链>" --url "<gh-proxy 镜像直链>" `
-  --out "<保存目录>" --threads 8 --json
-```
-- 用 `--json` 以便解析进度；解析最后一行 `{"type":"done",...}` 或 `{"type":"error",...}`。
-- 下载器已自动处理：Range 不支持回退单线程、断点续传（中断后重跑同一命令即恢复）、SSL 系统证书。
-- 必须用 `-u` 无缓冲，避免 stdout 缓冲丢进度。
-- 若缓存的 `python` 为空、或脚本调用失败（退出码 2），走降级容错：返回官方直链让用户手动下载。
-
-### Step 5：校验收尾（先校验，再按包类型分流）
-**完整性校验**（所有包都做）：
-1. **文件存在性**：确认 `done` 输出的 `path` 文件存在。
-2. **大小校验**：若已知官方 size，比对下载文件大小是否一致。
-3. **哈希校验（若官方提供）**：官网若给 SHA256/MD5，用 `Get-FileHash <path> -Algorithm SHA256` 比对。
-4. **数字签名校验（exe/msi）**：`Get-AuthenticodeSignature <path>`，Status 应为 `Valid` 且签名者与软件官方相关；若为 `NotSigned` 或 `HashMismatch`，明确警告用户。
-
-**按包类型收尾**：
-- **绿色压缩包（.zip）**：自动解压到 Step1 确认的解压目标（`<portable_root>\<软件名>` 或 `<download_dir>\<软件名>`）：
-  ```
-  & "<缓存的 python>" -u "<缓存的 skill_dir>\scripts\extract.py" --src "<压缩包>" --dest "<解压目标>"
-  ```
-  解析输出 JSON：`type=done` → 报告解压完成路径；`type=error` → 报告失败原因。
-- **绿色压缩包（.7z/.rar）**：同上调用 extract.py；它会检测系统 7-Zip/WinRAR，有则自动解压（`type=done`），无则返回 `type=need_manual`（退出码 2）→ 提示用户手动解压，给出压缩包路径与建议目标路径，**不自动下载解压工具**。
-- **安装包（.exe/.msi/.msix）**：报告文件大小、保存路径与建议安装路径，**不自动运行**；询问是否打开所在文件夹，由用户手动双击安装。
-
-**按对象类别收尾（skill / 插件 / 环境）**：
-- **AI 技能（skill 目录 / 含 SKILL.md 的 zip）**：
-  - 校验：检出或解压后确认根目录存在 `SKILL.md`，frontmatter 的 `name` 合法且与目录名一致；**不执行 skill 内任何脚本**（仅读文件做格式校验，按 skill-creator 的 Install 校验规则）。
-  - 落位：问用户装到「全局」还是「当前项目」。全局 → `<userHome>/.trae-cn/skills/<name>/`；项目 → `<workspace>/.trae/skills/<name>/`。用复制原子落盘，完成后报告路径；不把下载的第三方 skill vendoring 进项目，除非用户明确要求。
-  - 安全：来源必须在 sources.md 第六节白名单内；来路不明的 skill zip 一律拒绝。
-- **IDE 插件（.vsix）**：下载完成后报告路径，提示用户在 IDE 中用「从 VSIX 安装」手动加载，**不自动安装**；来源限 `marketplace.visualstudio.com` / `open-vsx.org`。
-- **浏览器扩展**：**不直接下载** `.crx`/`.xpi` 文件（篡改风险高），返回官方商店页链接让用户在商店内一键安装。
-- **开发环境 / 运行时**：安装包与软件一致——报告大小、保存路径与建议安装路径，**不自动运行**；docker 镜像不由本 skill 下载文件，提示用户执行 `docker pull <image>`。
+### Step 6：结果汇报
+逐项列出前置与本体的状态、用途、文件位置、实际 SHA-256、签名、安装退出码和复测结果；同时给出 `%LOCALAPPDATA%\co-dl\runs\<plan-id>\status.json` 与日志位置。明确区分静态校验、WhatIf、模拟和真实安装。
 
 ---
 
 ## 降级容错
-- **环境未就绪（check_env `ready=false`）**：不强行下载，按 Step -1 引导用户补齐前置（运行 `setup.ps1` 或参考 `setup_guide.md`）；补齐后重跑检测。纯对话环境输出详细步骤，有交互 UI 的宿主用弹窗/分步引导。
-- 下载器调用失败（依赖缺失/参数错误，退出码 2）：把官方直链直接返回给用户，让用户在浏览器手动下载，并说明原因。
-- 所有候选源均不可达：提示用户网络问题，返回官网下载页链接让用户手动下。
-- 找不到官方直链：返回官网首页，绝不提供第三方下载站链接。
-- 架构无匹配：向用户说明，列出可用版本让用户选，不擅自下载不兼容的包。
-- **D 盘不存在**：绿色包解压目标回退到 `<download_dir>\<软件名>`，不强制写 D 盘。
-- **无解压工具（7z/rar）**：extract.py 返回 `need_manual`，提示用户手动解压并给出建议路径，不自动下载/安装 7-Zip。
-- 解压目标目录非空：extract.py 默认拒绝覆盖，需用户确认后加 `--force`。
-- 默认**只下载不安装**；用户明确要求安装时，下载完成后提示用户运行安装包（不自动执行，避免安全风险）。
+- **环境未就绪**：按 Step -1 询问自动安装或仅下载；自举后必须重跑检测。
+- 命令行下载不支持、不可用、失败或产物不唯一：仅当前对象回退 co-dl，不影响其他对象。
+- co-dl 依赖/参数错误、全部候选源不可达或找不到官方直链：返回官方页面和已保留的断点/日志，绝不提供第三方下载站。
+- 架构无匹配：列出官方可用资产让用户改选，不下载不兼容包。
+- D 盘不存在：便携包目标回退 `<download_dir>\<软件名>`。
+- 无 7z/rar 工具或解压目标非空：按 extract.py 的手动/确认分支处理，不盲目覆盖或新增前置。
+- 必需前置失败：阻止本体；可选前置失败：警告并询问。`3010` 停止等待重启。
 
-## 安全红线（DO NOT）
-- ❌ 不从任何第三方下载站（见 sources.md 黑名单）取链接，即使搜索结果排第一。
-- ❌ 不下载带捆绑器的安装包（文件名含 `_setup` 且来源非官方、或下载站"高速下载器"）。
-- ❌ 不在未确认来源时自动运行/安装下载的文件。
-- ❌ 不跳过架构匹配给 x86 系统下 x64 包（反之亦然）。
-- ❌ 不用 `--insecure` 除非用户明确知晓自签证书风险并同意。
-- ❌ 不把源码包（source/archive）当安装包给用户。
-- ❌ 不安装来源不在白名单的 skill；安装 skill 时不执行其中的任何脚本。
-- ❌ 不下载第三方扩展站的 `.vsix`/`.crx`/`.xpi`；浏览器扩展只引导到官方商店。
-- ❌ 不自动安装或运行下载的插件、环境安装包，需用户手动确认。
+## 可覆盖风险（两次提示）
+仅以下情况可在第一次完整提示后，凭第二次明确“仍要执行”继续：官方包无哈希 `no_hash`、未签名 `unsigned`、未知签名者 `unknown_signer`、无可靠静默参数而改交互安装 `interactive_install`，以及特殊类型官方支持的自动操作。覆盖按对象记录于执行计划和状态，不是全局放行；详见 [orchestration.md](references/orchestration.md)。
+
+## 硬停止（不可覆盖）
+即使用户坚持也不得继续：
+- 哈希不匹配、`HashMismatch`、无效/异常签名或声明大小不一致。
+- 架构不兼容、非官方或非权威来源、命中黑名单，或把镜像当独立可信来源。
+- 破解、盗版、绕过付费或许可机制。
+- 猜测 EXE 静默参数或安装属性、绕过 UAC/权限取消/其他安全机制。
+- 执行第三方 skill 未知脚本，或把 skill/扩展包当普通安装程序运行。
+
+其他长期禁止项：不使用第三方下载站或捆绑下载器；不把源码包当安装包；不启用 `--insecure`（用户明确知晓自签风险并同意时也只能单独评估，不能覆盖硬停止）；浏览器扩展不离开官方商店。
 
 ## 关键命令速查
 > `<skill_dir>`、`<python>` 均来自 `%LOCALAPPDATA%\co-dl\env.json` 缓存（Step -1 检测所得），**禁止硬编码**。
@@ -185,8 +157,14 @@ co-dl 的下载器依赖 Python ≥3.10 + requests + truststore。开始任何�
 # 环境检测（首次必跑；之后读缓存自动跳过；-Force 强制重检、-Check 只检不写缓存）
 powershell -NoProfile -ExecutionPolicy Bypass -File "<skill_dir>\scripts\check_env.ps1"
 
-# 环境补齐（检测到缺失时运行；-DryRun 只打印计划不执行）
+# 引擎自举：默认仅下载；自动安装需两次确认后的明确参数
 powershell -NoProfile -ExecutionPolicy Bypass -File "<skill_dir>\scripts\setup.ps1"
+powershell -NoProfile -ExecutionPolicy Bypass -File "<skill_dir>\scripts\setup.ps1" -AutoInstall -RiskOverrideConfirmation "仍要执行"
+
+# 通用计划：先 WhatIf，再执行；模拟回归不真实安装
+powershell -NoProfile -ExecutionPolicy Bypass -File "<skill_dir>\scripts\Invoke-CoDlPlan.ps1" -PlanPath "<plan.json>"
+powershell -NoProfile -ExecutionPolicy Bypass -File "<skill_dir>\scripts\Invoke-CoDlPlan.ps1" -PlanPath "<plan.json>" -Execute
+powershell -NoProfile -ExecutionPolicy Bypass -File "<skill_dir>\scripts\Test-CoDlPlan.ps1"
 
 # 下载（多源切换 + 进度 JSON）
 & "<python>" -u "<skill_dir>\scripts\co_dl.py" --url "<源1>" --url "<源2>" --out "<目录>" --json

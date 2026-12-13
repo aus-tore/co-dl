@@ -6,10 +6,13 @@
 #   powershell -NoProfile -ExecutionPolicy Bypass -File "<this script>"
 #   powershell -NoProfile -ExecutionPolicy Bypass -File "<this script>" -DryRun   # 只打印计划，不执行
 #
-# 安全红线：不自动运行任何安装包（.exe/.msi），下载后提示用户手动双击运行。
-#          winget install 属于系统包管理器安装，会在告知用户后执行。
+# 默认仅下载并汇报手动操作。-AutoInstall 仅在用户选择自动安装后使用；
+# 自动执行还需 -RiskOverrideConfirmation 精确等于“仍要执行”，作为第二次风险确认记录。
+# 命令行阶段只做 winget download / pip download，不做 winget install / choco install。
 param(
-    [switch]$DryRun   # 只打印将要执行的操作，不真正改动系统
+    [switch]$DryRun,
+    [switch]$AutoInstall,
+    [string]$RiskOverrideConfirmation = ""
 )
 $ErrorActionPreference = "SilentlyContinue"
 
@@ -104,6 +107,60 @@ function Get-Latest7ZipVersion {
     return $null
 }
 
+# ===================== 自举确认与安装辅助 =====================
+$expectedOverridePhrase = -join [char[]]@(0x4ECD, 0x8981, 0x6267, 0x884C)
+$overrideConfirmed = $RiskOverrideConfirmation -ceq $expectedOverridePhrase
+$bootstrapRoot = Join-Path $envState.download_dir "co-dl-bootstrap"
+if ($AutoInstall -and -not $overrideConfirmed) {
+    Warn "已选择自动安装，但缺少第二次风险确认。此次只下载，不运行安装器。"
+}
+
+function Install-ConfirmedPython([string]$installerPath) {
+    if ($DryRun) {
+        Say "[DryRun] 将校验 $installerPath；仅在 AutoInstall 与第二次风险确认均存在时安装。"
+        return $false
+    }
+    if (-not (Test-Path -LiteralPath $installerPath -PathType Leaf)) {
+        Warn "Python 安装包不存在：$installerPath"
+        return $false
+    }
+    Say "安装包位置：$installerPath"
+    Say "用途：为 co-dl 下载引擎提供 Python 3.10+ 运行环境。"
+    if (-not $AutoInstall) {
+        Say "当前为仅下载模式。请手动运行安装包，勾选 Add python.exe to PATH 后完成安装。"
+        return $false
+    }
+    if (-not $overrideConfirmed) { return $false }
+    $signature = Get-AuthenticodeSignature -LiteralPath $installerPath
+    if ($signature.Status -eq "Valid") {
+        $subject = [string]$signature.SignerCertificate.Subject
+        if ($subject -notmatch [regex]::Escape("Python Software Foundation")) {
+            Warn "签名有效但签名者未知：$subject。已按第二次风险确认继续评估。"
+        }
+    } elseif ($signature.Status -eq "NotSigned") {
+        Warn "Python 安装包未签名。已记录第二次风险确认；若签名状态异常将硬停止。"
+    } else {
+        Warn "硬停止：Python 安装包签名无效或异常：$($signature.Status)。不得覆盖。"
+        return $false
+    }
+    Warn "官方安装包未在本流程中固定 SHA-256；已记录 no_hash 风险覆盖。"
+    Say "使用 python.org 文档化的当前用户静默参数安装，并加入 PATH。"
+    Say "参数来源：https://docs.python.org/3/using/windows.html#installing-without-ui"
+    $process = Start-Process -FilePath $installerPath -ArgumentList @("/quiet", "InstallAllUsers=0", "PrependPath=1") -Wait -PassThru
+    if ($process.ExitCode -eq 3010) {
+        Warn "安装器返回 3010：请重启后重跑自举，不继续后续安装。"
+        return $false
+    }
+    if ($process.ExitCode -ne 0) {
+        Warn "Python 安装器退出码 $($process.ExitCode)。请先查看安装日志，不盲目重试。"
+        return $false
+    }
+    $machinePath = [Environment]::GetEnvironmentVariable("Path", "Machine")
+    $userPath = [Environment]::GetEnvironmentVariable("Path", "User")
+    $env:Path = (($machinePath, $userPath | Where-Object { $_ }) -join ";")
+    return $true
+}
+
 # ===================== 补齐 Python =====================
 $needPython = (-not $envState.python) -or (-not $envState.py_version_ok)
 if ($needPython) {
@@ -113,29 +170,36 @@ if ($needPython) {
         Warn "Python 版本 $($envState.python_version) 过低（需 >= 3.10）。将安装新版。"
     }
 
+    $pythonInstaller = $null
+    $pythonDownloadDir = Join-Path $bootstrapRoot "python"
     if ($envState.has_winget) {
-        Say "检测到 winget，优先用它安装（自动、配好 PATH）。"
         $wingetId = "Python.Python.3.12"
-        Say "即将执行：winget install --id $wingetId -e --accept-source-agreements --accept-package-agreements"
+        Say "检测到 winget，先仅下载，不通过命令行安装。"
+        Say "即将执行：winget download --id $wingetId -e --architecture $($envState.arch) --download-directory `"$pythonDownloadDir`""
         if (-not $DryRun) {
-            & winget install --id $wingetId -e --accept-source-agreements --accept-package-agreements --disable-interactivity
-            if ($LASTEXITCODE -ne 0) {
-                Warn "winget 安装失败，回退到手动下载安装包方式。"
+            New-Item -ItemType Directory -Path $pythonDownloadDir -Force | Out-Null
+            & winget download --id $wingetId -e --architecture $envState.arch --download-directory $pythonDownloadDir --accept-source-agreements --accept-package-agreements --disable-interactivity
+            if ($LASTEXITCODE -eq 0) {
+                $downloaded = @(Get-ChildItem -LiteralPath $pythonDownloadDir -Recurse -File -Filter "*.exe" | Where-Object { $_.Length -gt 0 })
+                if ($downloaded.Count -eq 1) { $pythonInstaller = $downloaded[0].FullName }
+                else { Warn "winget 下载产物不唯一，改用 python.org 官方直链。" }
             } else {
-                Ok "winget 安装完成。若后续仍找不到 python，请打开新的终端窗口（刷新 PATH）。"
+                Warn "winget 下载失败（退出码 $LASTEXITCODE），改用 python.org 官方直链。"
             }
         }
     }
 
-    # winget 不可用或失败 → 按架构从 python.org 下安装包
-    if ((-not $envState.has_winget) -or ($LASTEXITCODE -ne 0)) {
+    # co-dl 引擎尚未就绪时，最后使用 PowerShell 原生下载完成自举；不使用第三方源。
+    if (-not $pythonInstaller) {
         $pyVer = Get-LatestPythonVersion
         $urlInfo = Get-PythonInstallerUrl $pyVer $envState.arch
         $url = $urlInfo[0]
         Say "将从 python.org 官方下载匹配你架构（$($urlInfo[1])）的安装包："
         Say "  版本：Python $pyVer"
         Say "  直链：$url"
-        $outFile = Join-Path $envState.download_dir ($url -split '/' | Select-Object -Last 1)
+        if (-not $DryRun) { New-Item -ItemType Directory -Path $pythonDownloadDir -Force | Out-Null }
+        $outFile = Join-Path $pythonDownloadDir ($url -split '/' | Select-Object -Last 1)
+        $pythonInstaller = $outFile
         Say "  保存到：$outFile"
         if (-not $DryRun) {
             try {
@@ -143,16 +207,11 @@ if ($needPython) {
                 Ok "下载完成。"
             } catch {
                 Warn "下载失败：$_。请手动打开上面的直链在浏览器下载。"
+                $pythonInstaller = $null
             }
         }
-        Say ""
-        Say ">>> 接下来请你手动操作（只下载不自动运行是安全原则）："
-        Say "  1) 打开文件夹：$($envState.download_dir)"
-        Say "  2) 双击运行：$($url -split '/' | Select-Object -Last 1)"
-        Say "  3) 安装界面第一页，务必勾选底部的「Add python.exe to PATH」（非常重要！）"
-        Say "  4) 点击「Install Now」，等待完成，点「Close」"
-        Say "  5) 完成后回到这里，我会重新检测。"
     }
+    if ($pythonInstaller) { [void](Install-ConfirmedPython $pythonInstaller) }
 }
 
 # ===================== 补齐 pip 库（requests / truststore） =====================
@@ -162,16 +221,29 @@ if ($envState2.python -and $envState2.py_version_ok) {
     if (-not $envState2.has_requests) { $pipMissing += "requests" }
     if (-not $envState2.has_truststore) { $pipMissing += "truststore" }
     if ($pipMissing.Count -gt 0) {
-        Say "缺失 Python 库：$($pipMissing -join ', ')。将自动用 pip 安装。"
-        Say "执行：$($envState2.python) -m pip install --upgrade $($pipMissing -join ' ')"
+        $pipDownloadDir = Join-Path $bootstrapRoot "pip"
+        Say "缺失 Python 库：$($pipMissing -join ', ')。先通过 pip download 获取，不在下载阶段安装。"
+        Say "执行：$($envState2.python) -m pip download --dest `"$pipDownloadDir`" $($pipMissing -join ' ')"
+        $pipDownloadOk = $false
         if (-not $DryRun) {
-            & $envState2.python -m pip install --upgrade @pipMissing
-            if ($LASTEXITCODE -ne 0) {
-                Warn "pip 安装失败，可能是网络问题。可尝试换镜像："
-                Warn "  $($envState2.python) -m pip install -i https://pypi.tuna.tsinghua.edu.cn/simple $($pipMissing -join ' ')"
-            } else {
-                Ok "pip 库安装完成。"
+            New-Item -ItemType Directory -Path $pipDownloadDir -Force | Out-Null
+            & $envState2.python -m pip download --dest $pipDownloadDir @pipMissing
+            $pipDownloadOk = $LASTEXITCODE -eq 0
+            if (-not $pipDownloadOk) {
+                Warn "pip 下载失败。可使用同一下载命令加 -i https://pypi.tuna.tsinghua.edu.cn/simple 后重试。"
             }
+        }
+        if ($AutoInstall -and $overrideConfirmed -and ($DryRun -or $pipDownloadOk)) {
+            Warn "这些 PyPI 包未在本流程中逐轮固定 SHA-256；已记录 no_hash 风险覆盖。"
+            Say "下载阶段结束，现按 AutoInstall 选择从本地下载目录安装。"
+            if (-not $DryRun) {
+                & $envState2.python -m pip install --no-index --find-links $pipDownloadDir @pipMissing
+                if ($LASTEXITCODE -ne 0) { Warn "pip 本地安装失败（退出码 $LASTEXITCODE），请查看上方输出。" }
+                else { Ok "pip 库安装完成，随后进行同一环境复测。" }
+            }
+        } elseif (-not $AutoInstall) {
+            Say "仅下载模式：wheel 保存位置为 $pipDownloadDir。"
+            Say "手动安装参考：$($envState2.python) -m pip install --no-index --find-links `"$pipDownloadDir`" $($pipMissing -join ' ')"
         }
     }
 } elseif ($needPython) {
@@ -185,7 +257,7 @@ if ($miss7z) {
     Say ""
     Say "可选：未检测到 7-Zip。.zip 可正常解压；若需解压 .7z/.rar 建议安装。"
     if ($envState3.has_winget) {
-        Say "  安装命令（自行选择是否执行）：winget install --id 7zip.7zip -e"
+        Say "  仅下载命令（如确有需要）：winget download --id 7zip.7zip -e --download-directory `"$bootstrapRoot\7zip`""
     }
     $sevenVer = Get-Latest7ZipVersion
     if ($sevenVer) {
@@ -215,3 +287,5 @@ if ($finalObj) {
     }
 }
 Say "========== 完成 =========="
+if ($finalObj -and $finalObj.ready) { exit 0 }
+exit 1

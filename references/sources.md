@@ -1,7 +1,7 @@
 # CO-DL 官方源识别规则库
 
-> 本规则库是「安全下载」的判断依据：只从可信官方渠道取直链，坚决拒绝第三方下载站；
-> 同时针对国外源不稳定，提供镜像加速映射，交给下载器按序自动切换。
+> 本规则库是「安全下载」的判断依据：资产、版本和发布者只从官方或权威渠道确定，坚决拒绝第三方下载站；
+> 同时针对国外源不稳定，提供同一官方资产的镜像传输映射，交给下载器按序自动切换。镜像本身不构成可信性依据。
 
 ## 目录
 - 一、可信官方渠道白名单
@@ -17,7 +17,7 @@
 
 ## 一、可信官方渠道白名单
 
-只有以下来源的直链才允许用于下载。判断顺序：**官方顶级域名 > 官方 GitHub Releases > 正规软件仓库镜像**。
+只有以下来源可以用于确定官方资产。判断顺序：**官方顶级域名 > 官方 GitHub Releases > 权威软件仓库/包管理器元数据**。镜像仅可传输已经确定的同一资产，不能独立决定版本、发布者或可信性。
 
 ### 1. 官方顶级域名（最高信任）
 软件自有官网的下载域名。匹配原则：链接的注册域名必须与软件官方一致。
@@ -40,7 +40,7 @@
 | 搜狗输入法 | `sogou.com` |
 
 > 若软件不在表中，用 WebSearch 确认其官网域名，再取该域名下的下载链接。
-> **凡是跳转/重定向到非官方域名的，一律视为不可信。**
+> 重定向后的 CDN 主机必须能由官方文档或官方发布链确认；无法确认的未知主机一律停止，不能仅凭“跳转来自官网”放行。
 
 ### 2. 官方 GitHub Releases（高信任）
 软件在 GitHub 上的官方仓库发布页。要求：
@@ -50,14 +50,15 @@
 
 常见官方仓库：`microsoft/vscode`、`notepad-plus-plus/notepad-plus-plus`、`git-for-windows/git`、`python/cpython`（注：cpython 只放源码，Windows 安装包在 python.org）。
 
-### 3. 正规软件仓库 / 包管理器镜像（中信任，仅作加速）
+### 3. 权威软件仓库与传输镜像（分角色判断）
 - PyPI：`pypi.org`（官方）→ 加速镜像见下表
-- npm：`registry.npmjs.org`
+- npm：`registry.npmjs.org`（官方）
+- winget：官方包管理器元数据可用于定位和下载，但必须核对发布者与官方资产
 - 清华镜像：`mirrors.tuna.tsinghua.edu.cn`
 - 华为云镜像：`mirrors.huaweicloud.com`
 - 阿里云镜像：`mirrors.aliyun.com`
 
-> 镜像只用于加速，不作为安全来源判断；软件的安全性仍以官方源为准。
+> 权威仓库可帮助确认包身份；镜像只用于加速，不作为独立安全来源判断。软件、版本和发布者仍以官方或权威发布链为准，下载后照常校验。
 
 ---
 
@@ -80,7 +81,7 @@
 
 ## 三、镜像加速映射（对抗国外源不稳定）
 
-生成候选 URL 时，**官方直链排第一位，镜像按可靠性排其后**。下载器会从第一个开始探测，不可达自动切换。
+生成候选 URL 时，**官方直链排第一位，镜像按可靠性排其后**。下载器会从第一个开始探测，不可达自动切换。gh-proxy 等不是官方下载源，只是同一官方 GitHub Release 资产的传输代理；不得用镜像页面重新选择版本或替换资产。
 
 ### GitHub Release 资产加速前缀
 对 `https://github.com/.../releases/download/...` 这类原始直链，依次前缀化：
@@ -236,15 +237,16 @@ co-dl 首次使用时若 `check_env` 检测到前置缺失，由 `scripts/setup.
 - 版本号取官方源中 **≥3.10 且对应架构安装包真实存在（HTTP HEAD 返回 200）** 的最新版，自动跳过尚无安装包的预发布版本。
 - 架构来自 `check_env` 检测到的本机 `PROCESSOR_ARCHITECTURE`，确保装到本机的是兼容包。
 
-### 环境补齐：winget 优先（Win10/11 自带）
-`check_env` 检测到 `winget` 可用时，`setup.ps1` 优先用它安装（自动配好 PATH，最省事）：
+### 环境补齐：命令行只下载（Win10/11）
+`check_env` 检测到 `winget` 可用时，`setup.ps1` 优先只下载，不在命令行阶段安装：
 
 ```
-# Python（≥3.10，选 3.12 稳定版）
-winget install --id Python.Python.3.12 -e --accept-source-agreements --accept-package-agreements
+# Python（≥3.10，选 3.12 稳定版；目录由环境检测结果给出）
+winget download --id Python.Python.3.12 -e --accept-source-agreements --accept-package-agreements --download-directory "<已确认目录>"
 # 7-Zip（可选，仅 .7z/.rar 解压需要）
-winget install --id 7zip.7zip -e
+winget download --id 7zip.7zip -e --download-directory "<已确认目录>"
 ```
 
-- winget 不可用或执行失败时，**回退**到上表按架构下载官方安装包到系统下载目录，提示用户手动双击运行（**不自动执行安装包**，守住安全红线）。
-- Python 装完后，`requests` / `truststore` 由 setup.ps1 自动 `python -m pip install` 补齐；失败时给清华镜像回退命令。
+- winget 不可用、执行失败或产物不唯一时，回退到按架构确定的官方安装包；引擎尚未就绪时允许 PowerShell 原生自举下载，但不得使用第三方源。
+- 默认仅下载并报告位置和手动操作。用户选择自动安装且第二次明确“仍要执行”后，`setup.ps1 -AutoInstall -RiskOverrideConfirmation "仍要执行"` 才运行已校验安装包。
+- Python 库先 `pip download`，再根据同一自动安装选择从本地下载目录执行 pip 安装，最后重跑 check_env 复测。
