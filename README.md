@@ -2,22 +2,100 @@
 
 # co-dl
 
-**安全加速下载 Skill · 只下官方纯净版**
+**官方纯净下载 Skill · 先校验，再安装，硬停止不可越**
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](#-许可协议)
 [![Trae Skill](https://img.shields.io/badge/Trae-Skill-00B4D8?logo=data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI+PHBhdGggZmlsbD0iI2ZmZiIgZD0iTTEyIDJMMiA3djEwYzAgNS41IDMuOCAxMC43IDEwIDEyIDYuMi0xLjMgMTAtNi41IDEwLTEyVjdMMTIgMnoiLz48L3N2Zz4=)](https://docs.trae.cn/)
 [![GitHub stars](https://img.shields.io/github/stars/aus-tore/co-dl?style=social)](https://github.com/aus-tore/co-dl/stargazers)
 
-让 AI 对话框变成你的**官方纯净下载器**：输入软件名 → 自动找官方直链 → 多线程加速 + 断点续传 → 校验完整性与数字签名。
+让 AI 对话框变成你的**官方纯净下载器**：说出软件名 → 确认官方资产 → 多线程加速 / 断点续传 → 校验大小、SHA-256 与数字签名 → 由你选择只下载，或编排前置、安装并复测。
 
-拒绝第三方下载站 · 拒绝捆绑推广 · 自动安装需明确确认 · 硬停止不可覆盖
+拒绝第三方下载站 · 拒绝捆绑推广 · 自动安装需两次确认 · 硬停止不可覆盖
+
+<sub>A Trae skill for safe Windows downloads: official-source-only assets, resumable multi-thread transfers, integrity and Authenticode checks, optional prerequisite-aware installation with post-install retest.</sub>
 
 </div>
 
 ---
 
+## 这是什么
+
+co-dl 是一个面向 Windows 的 Trae Skill，一句话概括：**把“找个软件装上”变成一条可审计的链路**。
+
+它只做三件事：
+
+1. **确定资产**——软件、版本、发布者只来自官网、官方 GitHub Releases 或官方包管理器元数据。gh-proxy 这类镜像只负责把同一份官方文件传得更快，不参与“该信谁”的判断。
+2. **可靠取回**——真实探测服务器是否支持分片，支持才多线程；进度落盘，中断重跑即续传；完成后核对文件大小、SHA-256 与 Authenticode 签名。
+3. **可选安装**——只有你明确选择自动安装，它才按“缺失前置并行下载 → 依赖顺序逐个安装 → 重跑同一检测”推进；否则只交付文件、位置与手动操作。
+
+它**不是**软件商店、通用包管理器，也不是破解/绕付费工具，更不是“点一下就替你装完”的黑箱：每个对象都要先确认来源、版本、用途和保存位置。
+
+---
+
+## 原理
+
+整条链路只守几条不变量，其余实现都服务于它们。
+
+### 1. 资产只有一个事实来源
+
+版本号、发布者、下载地址必须能追到官方发布链；镜像不是来源。这条决定了后面所有校验是否有意义——从错误的地方取到“哈希正确”的文件，依然是错的。
+
+### 2. 传输加速与可信判断分离
+
+镜像只解决“快”，不解决“信”。官方 URL 永远排第一，镜像只作为同一资产的传输候选；判断来源时只看官方主机，不看镜像域名。
+
+### 3. 只在服务器真的支持时才分片
+
+很多服务器在 `HEAD` 里声称支持 Range，实际却忽略它。下载器会发一次真实的 `GET Range: bytes=0-0`，只有返回 `206` 才启用多线程；否则回退单线程流式下载——宁可慢，也不拼出一个损坏的文件。
+
+### 4. 进度必须能跨进程恢复
+
+分片进度写入 sidecar 元数据文件，并在下载过程中持续更新。断网、关窗、杀进程之后重跑同一条命令，已完成的分片直接跳过，未完成的分片从断点继续。
+
+### 5. 换源只在“不可达”时发生
+
+源不可达 → 换下一个候选；源可达但下载失败 → **保留断点、不换源**，直接报错让你重跑。换源会丢弃已有进度，所以这条边界必须写死。
+
+### 6. 证书信任交给操作系统
+
+复用 Windows 证书存储，而不是只用 Python 自带的根证书。这样企业代理、杀毒软件的 HTTPS 中间人证书能被正常校验，不必为了下载成功去关掉 TLS 校验。
+
+### 7. 安装是独立决定，不是下载的副作用
+
+默认只下载。前置只采信官方文档、机器可读清单或你的明确说明，不从 `import` 或文件后缀猜；多个缺失前置并行取回，但安装器永远按依赖顺序逐个启动，因为并发安装会互相踩环境。
+
+### 8. “装好了”要用同一个检测证明
+
+安装器返回 0 不算成功。流程会刷新 PATH，再跑一遍安装前用的同一个 `command` / `registry` / `file` 检测；本体没有检测声明时，结果会明确写“未进行独立安装后复测”，而不是默认通过。
+
+### 9. 决定权有边界
+
+官方包没哈希、未签名、签名者未知、只能交互安装——这些风险完整讲清后，你说“仍要执行”才继续，并按对象记录。但哈希不匹配、签名无效、架构不兼容、来源非官方、猜安装参数、绕 UAC 属于**硬停止**：再说一次也不执行。
+
+---
+
+## 适用与不适用
+
+| 场景 | 是否启用 | 典型说法 |
+|------|----------|----------|
+| 下载并可选安装 Windows 软件 / 安装包 | ✅ | 下载个绿色版 7-Zip、下载 Notepad++ 安装版到 D 盘 |
+| 搭建开发环境 / 运行时 | ✅ | 装个 Python 环境、装 Node 并配好前置 |
+| 安装 AI skill、IDE 插件 | ✅ | 帮我下载这个 skill、装个 VS Code 扩展 |
+| 校验一个已下载文件的哈希或签名 | ✅ | 帮我核对这个安装包的签名 |
+| 普通网页浏览、资料查询 | ❌ | 这个软件官网是什么 |
+| 已给出确定直链，只需保存 | ❌ | 把这个链接存到 D 盘 |
+| 视频、文档、图片等非可执行资源 | ❌ | 下载这个 PDF |
+| 破解、盗版、绕付费 | ❌ | 帮我下个破解版 |
+
+英文检索关键词：safe download、official download、download installer、portable app、set up runtime、prerequisite installation。
+
+---
+
 ## 📖 目录
 
+- [这是什么](#这是什么)
+- [原理](#原理)
+- [适用与不适用](#适用与不适用)
 - [它解决什么问题](#-它解决什么问题)
 - [核心特性](#-核心特性)
 - [支持下载的对象](#-支持下载的对象)
