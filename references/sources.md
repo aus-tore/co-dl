@@ -153,7 +153,7 @@ skill 是含 `SKILL.md` 的目录（可来自 GitHub 仓库、市场或本地）
 ### 白名单（按信任度排序）
 1. **GitHub 官方仓库**：含 `SKILL.md` 的目录，如 `github.com/openai/skills`。用稀疏检出只拉该 skill 文件夹（同 skill-creator 的 Install 流程），不拉整个 monorepo。
 2. **skills.sh 聚合市场**：`skills.sh` 上的条目 → 必须回溯到其原始 GitHub 仓库再取，**不直接**用市场页的打包下载链接。
-3. **IDE 官方市场**：Trae 内置技能市场、VS Code Marketplace 中明确标注为 skill 的条目。
+3. **宿主官方市场**：宿主内置技能市场（如 Trae 技能市场）、VS Code Marketplace 中明确标注为 skill 的条目。
 4. **本地文件夹**：用户指定的、根目录含 `SKILL.md` 的目录 → 直接复制，不走下载。
 
 ### 黑名单 / 拒绝
@@ -166,7 +166,7 @@ skill 是含 `SKILL.md` 的目录（可来自 GitHub 仓库、市场或本地）
 ### 校验（落位前必做）
 - 根目录必须存在 `SKILL.md`，frontmatter 的 `name` 为合法 kebab-case 且与目录名一致。
 - 只做读文件格式校验，**不执行** skill 内的任何脚本或代码。
-- 落位：全局 `<userHome>/.trae-cn/skills/<name>/` 或项目 `<workspace>/.trae/skills/<name>/`（问用户）。
+- 落位：按宿主的 skills 目录约定落位，先问用户。常见全局位置 `<userHome>/.claude/skills/<name>/`（Claude Code）、`<userHome>/.trae-cn/skills/<name>/`（Trae CN 版）、`<userHome>/.trae/skills/<name>/`（Trae 国际版）；项目位置如 `<workspace>/.claude/skills/<name>/`、`<workspace>/.trae/skills/<name>/`。
 
 ---
 

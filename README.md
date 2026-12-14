@@ -5,14 +5,15 @@
 **官方纯净下载 Skill · 先校验，再安装，硬停止不可越**
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](#-许可协议)
-[![Trae Skill](https://img.shields.io/badge/Trae-Skill-00B4D8?logo=data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI+PHBhdGggZmlsbD0iI2ZmZiIgZD0iTTEyIDJMMiA3djEwYzAgNS41IDMuOCAxMC43IDEwIDEyIDYuMi0xLjMgMTAtNi41IDEwLTEyVjdMMTIgMnoiLz48L3N2Zz4=)](https://docs.trae.cn/)
+[![Agent Skill](https://img.shields.io/badge/Agent%20Skill-Portable-00B4D8)](#-安装)
+[![Hosts](https://img.shields.io/badge/Hosts-Claude%20Code%20%7C%20Trae%20%7C%20Any%20SKILL.md-4B5563)](#-安装)
 [![GitHub stars](https://img.shields.io/github/stars/aus-tore/co-dl?style=social)](https://github.com/aus-tore/co-dl/stargazers)
 
 让 AI 对话框变成你的**官方纯净下载器**：说出软件名 → 确认官方资产 → 多线程加速 / 断点续传 → 校验大小、SHA-256 与数字签名 → 由你选择只下载，或编排前置、安装并复测。
 
 拒绝第三方下载站 · 拒绝捆绑推广 · 自动安装需两次确认 · 硬停止不可覆盖
 
-<sub>A Trae skill for safe Windows downloads: official-source-only assets, resumable multi-thread transfers, integrity and Authenticode checks, optional prerequisite-aware installation with post-install retest.</sub>
+<sub>A portable Agent Skill (plain SKILL.md + references + scripts) for safe Windows downloads: official-source-only assets, resumable multi-thread transfers, integrity and Authenticode checks, optional prerequisite-aware installation with post-install retest. No host-specific APIs — runs in any environment that loads SKILL.md.</sub>
 
 </div>
 
@@ -20,7 +21,7 @@
 
 ## 这是什么
 
-co-dl 是一个面向 Windows 的 Trae Skill，一句话概括：**把“找个软件装上”变成一条可审计的链路**。
+co-dl 是一个面向 Windows 的**通用 Agent Skill**——只由 `SKILL.md` + `references/` + `scripts/` 组成，不调用任何宿主专有 API，因此不绑定具体产品：Claude Code、Trae，或任何能加载 `SKILL.md` 的对话式工具，把目录放进它的 skills 目录即可使用。一句话概括：**把“找个软件装上”变成一条可审计的链路**。
 
 它只做三件事：
 
@@ -152,18 +153,28 @@ co-dl 是一个面向 Windows 的 Trae Skill，一句话概括：**把“找个�
 ## ⚙️ 安装
 
 ### 前提
-- Trae IDE（CN 版，全局 skill 目录为 `~/.trae-cn/skills/`）
+- 任意能加载 `SKILL.md` 的宿主（Claude Code、Trae 等；其他工具把它放进自己的 skills / 指令目录即可）
 - Windows 10/11（PowerShell 5+）；下载加速功能需 Python ≥ 3.10 + `requests` + `truststore`（**没有也没关系，首次使用会自动引导补齐**，见[裸环境自举](#-裸环境自举)）
 
+### 放到宿主的 skills 目录（任选其一）
+
+| 宿主 | 全局目录 | 项目目录 |
+|------|----------|----------|
+| Claude Code | `~/.claude/skills/co-dl/` | `<项目>/.claude/skills/co-dl/` |
+| Trae | `~/.trae-cn/skills/co-dl/`（CN 版）、`~/.trae/skills/co-dl/`（国际版） | `<项目>/.trae/skills/co-dl/` |
+| 其他宿主 | 其文档声明的 skills 目录 | 同左 |
+
+> 目录名必须保持 `co-dl`，与 frontmatter 的 `name` 一致；skill 只读取自身相对路径，不依赖安装位置。
+
 ### 安装步骤
-1. 克隆到全局 skill 目录：
+1. 克隆到上表对应目录（以 Trae CN 版为例）：
    ```powershell
    git clone https://github.com/aus-tore/co-dl.git "$env:USERPROFILE\.trae-cn\skills\co-dl"
    ```
-2. **重载 Trae 窗口或开启新对话**（skill 列表在会话启动时注入）。
+2. **重载宿主窗口或开启新对话**（skill 列表在会话启动时注入）。
 3. 对 AI 说「检测一下环境」或直接「下载个 XXX」，co-dl 会自动检测并按需补齐前置。
 
-> 卸载：删除 `%USERPROFILE%\.trae-cn\skills\co-dl\` 目录即可。
+> 卸载：删除对应 skills 目录下的 `co-dl` 文件夹即可。
 
 ---
 
@@ -344,5 +355,5 @@ co-dl 设计为**只有 AI 对话框就能用**：不要求预装 Python。
 ---
 
 <div align="center">
-<sub>Built with ❤️ for safe downloading · Structured per <a href="https://docs.trae.cn/ide_best-practice-for-how-to-write-a-good-skill">Trae Skill 最佳实践</a></sub>
+<sub>Built with ❤️ for safe downloading · Structured per the portable <a href="https://code.claude.com/docs/en/skills">SKILL.md / Agent Skills convention</a>（SKILL.md 入口 + references 一层引用 + scripts 可执行）</sub>
 </div>

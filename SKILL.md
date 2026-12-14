@@ -9,6 +9,8 @@ description: 安全下载 Windows 软件、AI 技能(skill)、IDE/浏览器插�
 浏览器搜软件 → 点进第三方下载站 → 下载到捆绑推广软件甚至病毒。本 Skill 只从**官方或权威渠道**确定资产，使用**多线程加速 + 断点续传**下载并校验；对明确声明的前置提供“并行获取、顺序安装、安装后复测”的可选编排。镜像只负责传输同一官方资产，不是可信性依据。
 
 ## 使用边界
+本 Skill 是**宿主无关**的通用 Agent Skill：只依赖 `SKILL.md`、`references/` 与 `scripts/`，不调用任何宿主专有 API，安装位置也由 `scripts/` 相对自身推导；任何能加载 `SKILL.md` 的宿主（Claude Code、Trae 等）均可直接使用。
+
 **Use this skill when（启用）：**
 - 用户意图是「下载某个软件/环境/skill/插件到本地」，且未直接提供确定的官方直链
 - 触发词：下载软件、安全下载、官方直链、纯净版、绿色版、免安装、下载 skill、下载插件、装环境
@@ -118,7 +120,7 @@ co-dl 的下载器依赖 Python ≥3.10 + requests + truststore。开始任何�
 ### Step 5：校验与特殊收尾
 - 通用协调器已检查文件存在性、声明大小、SHA-256 和 EXE/MSI Authenticode。`HashMismatch`、无效签名、架构不兼容和非官方来源均硬停止。
 - 便携 `.zip/.7z/.rar` 使用现有 `extract.py` 解压到已确认目标；无 7z/rar 工具时给出手动操作，不擅自新增前置。
-- **AI skill**：按 skill-creator Install 校验和原子落位；只读文件，不执行第三方 skill 脚本。全局位置必须匹配当前产品 CN/International，项目位置由用户明确选择。
+- **AI skill**：按 skill-creator Install 校验和原子落位；只读文件，不执行第三方 skill 脚本。全局位置按宿主约定（如 Claude Code `~/.claude/skills`、Trae `~/.trae-cn/skills` 或 `~/.trae/skills`），项目位置由用户明确选择。
 - **IDE 扩展**：只有官方 IDE/CLI 明确支持且用户完成两次确认才自动操作；否则报告 `.vsix` 路径并提示“从 VSIX 安装”。
 - **浏览器扩展**：只引导官方商店，不直抓第三方 `.crx/.xpi`。
 - **Docker**：说明镜像、tag、发布者与官方命令影响，用户两次确认后才执行 `docker pull`。
