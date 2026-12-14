@@ -1,6 +1,6 @@
 ---
 name: co-dl
-description: 安全下载 Windows 软件、AI 技能(skill)、IDE/浏览器插件、开发环境与运行时，并在确认后编排前置检测、并行下载、顺序安装与安装后复测。仅从官方或权威渠道确定资产，多线程加速+断点续传并校验。触发：下载软件、安全下载、官方直链、绿色版、下载 skill、下载插件、装环境、自动安装。不触发：普通网页浏览、非可执行资源或破解付费软件。
+description: 仅限 Windows 10/11，不做 macOS/Linux 适配。安全下载软件、AI 技能(skill)、IDE/浏览器插件、开发环境，并编排前置检测、并行下载、顺序安装与复测；资产只取官方或权威源，多线程加速+断点续传并校验。触发：下载软件、安全下载、官方直链、绿色版、下载 skill、下载插件、装环境、自动安装。不触发：网页浏览、非可执行资源、破解付费。
 ---
 
 # CO-DL：官方纯净下载 Skill
@@ -10,6 +10,8 @@ description: 安全下载 Windows 软件、AI 技能(skill)、IDE/浏览器插�
 
 ## 使用边界
 本 Skill 是**宿主无关**的通用 Agent Skill：只依赖 `SKILL.md`、`references/` 与 `scripts/`，不调用任何宿主专有 API，安装位置也由 `scripts/` 相对自身推导；任何能加载 `SKILL.md` 的宿主（Claude Code、Trae 等）均可直接使用。
+
+**平台约束（硬性）**：仅支持 Windows 10/11（PowerShell 5+）。检测、Authenticode 校验、PATH 刷新与安装编排均依赖 Windows 原生能力；macOS、Linux、WSL 一律不支持，也不做适配。识别到非 Windows 平台时，直接说明不支持并停止，不进入降级或“尽力而为”流程。
 
 **Use this skill when（启用）：**
 - 用户意图是「下载某个软件/环境/skill/插件到本地」，且未直接提供确定的官方直链

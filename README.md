@@ -4,6 +4,9 @@
 
 **官方纯净下载 Skill · 先校验，再安装，硬停止不可越**
 
+**平台：仅 Windows 10/11 · 不做 macOS / Linux 适配**
+
+[![Platform](https://img.shields.io/badge/Platform-Windows%2010%2F11%20only-0078D4)](#-平台支持)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](#-许可协议)
 [![Agent Skill](https://img.shields.io/badge/Agent%20Skill-Portable-00B4D8)](#-安装)
 [![Hosts](https://img.shields.io/badge/Hosts-Claude%20Code%20%7C%20Trae%20%7C%20Any%20SKILL.md-4B5563)](#-安装)
@@ -13,7 +16,7 @@
 
 拒绝第三方下载站 · 拒绝捆绑推广 · 自动安装需两次确认 · 硬停止不可覆盖
 
-<sub>A portable Agent Skill (plain SKILL.md + references + scripts) for safe Windows downloads: official-source-only assets, resumable multi-thread transfers, integrity and Authenticode checks, optional prerequisite-aware installation with post-install retest. No host-specific APIs — runs in any environment that loads SKILL.md.</sub>
+<sub>A Windows-only Agent Skill (plain SKILL.md + references + scripts) for safe downloads: official-source-only assets, resumable multi-thread transfers, integrity and Authenticode checks, optional prerequisite-aware installation with post-install retest. Host-agnostic (any tool that loads SKILL.md); **Windows 10/11 only — no macOS or Linux port**.</sub>
 
 </div>
 
@@ -21,7 +24,7 @@
 
 ## 这是什么
 
-co-dl 是一个面向 Windows 的**通用 Agent Skill**——只由 `SKILL.md` + `references/` + `scripts/` 组成，不调用任何宿主专有 API，因此不绑定具体产品：Claude Code、Trae，或任何能加载 `SKILL.md` 的对话式工具，把目录放进它的 skills 目录即可使用。一句话概括：**把“找个软件装上”变成一条可审计的链路**。
+co-dl 是一个**通用宿主、单一平台**的 Agent Skill——只由 `SKILL.md` + `references/` + `scripts/` 组成，不调用任何宿主专有 API，因此不绑定具体产品：Claude Code、Trae，或任何能加载 `SKILL.md` 的对话式工具，把目录放进它的 skills 目录即可使用。但它**只支持 Windows 10/11**，不提供 macOS / Linux 版本。一句话概括：**把“找个软件装上”变成一条可审计的链路**。
 
 它只做三件事：
 
@@ -30,6 +33,20 @@ co-dl 是一个面向 Windows 的**通用 Agent Skill**——只由 `SKILL.md` +
 3. **可选安装**——只有你明确选择自动安装，它才按“缺失前置并行下载 → 依赖顺序逐个安装 → 重跑同一检测”推进；否则只交付文件、位置与手动操作。
 
 它**不是**软件商店、通用包管理器，也不是破解/绕付费工具，更不是“点一下就替你装完”的黑箱：每个对象都要先确认来源、版本、用途和保存位置。
+
+---
+
+## 🪟 平台支持
+
+**仅 Windows 10/11，不计划、也不接受其他平台的适配版本。**
+
+| 平台 | 支持 | 说明 |
+|------|------|------|
+| Windows 10 / 11（x64、ARM64、x86） | ✅ | PowerShell 5+；脚本、检测、签名校验与安装编排均为 Windows 原生实现 |
+| macOS | ❌ | 不提供 bash/zsh 版检测与安装脚本，也不做跨平台证书与路径适配 |
+| Linux / WSL | ❌ | 同上；不提供 systemd、apt/dnf 等包管理路径 |
+
+“通用”指的是**宿主无关**（任何能加载 `SKILL.md` 的工具都能用），不是跨操作系统。平台差异不在本项目的支持范围内；在 macOS / Linux 上调用时，skill 会直接说明不支持并停止，不会退化成半可用的流程。
 
 ---
 
@@ -87,6 +104,7 @@ co-dl 是一个面向 Windows 的**通用 Agent Skill**——只由 `SKILL.md` +
 | 已给出确定直链，只需保存 | ❌ | 把这个链接存到 D 盘 |
 | 视频、文档、图片等非可执行资源 | ❌ | 下载这个 PDF |
 | 破解、盗版、绕付费 | ❌ | 帮我下个破解版 |
+| 在 macOS / Linux / WSL 上运行 | ❌ | 帮我在 Mac 上装个 Python |
 
 英文检索关键词：safe download、official download、download installer、portable app、set up runtime、prerequisite installation。
 
@@ -95,6 +113,7 @@ co-dl 是一个面向 Windows 的**通用 Agent Skill**——只由 `SKILL.md` +
 ## 📖 目录
 
 - [这是什么](#这是什么)
+- [平台支持（仅 Windows）](#-平台支持)
 - [原理](#原理)
 - [适用与不适用](#适用与不适用)
 - [它解决什么问题](#-它解决什么问题)
@@ -153,8 +172,9 @@ co-dl 是一个面向 Windows 的**通用 Agent Skill**——只由 `SKILL.md` +
 ## ⚙️ 安装
 
 ### 前提
+- **Windows 10/11**（PowerShell 5+）——macOS / Linux 不支持，也没有适配计划
 - 任意能加载 `SKILL.md` 的宿主（Claude Code、Trae 等；其他工具把它放进自己的 skills / 指令目录即可）
-- Windows 10/11（PowerShell 5+）；下载加速功能需 Python ≥ 3.10 + `requests` + `truststore`（**没有也没关系，首次使用会自动引导补齐**，见[裸环境自举](#-裸环境自举)）
+- 下载加速功能需 Python ≥ 3.10 + `requests` + `truststore`（**没有也没关系，首次使用会自动引导补齐**，见[裸环境自举](#-裸环境自举)）
 
 ### 放到宿主的 skills 目录（任选其一）
 

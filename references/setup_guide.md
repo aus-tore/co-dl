@@ -187,4 +187,4 @@ A：python.org 在国内有时偏慢。让 co-dl 重试官方直链，或稍后�
 A：不必须。.zip 格式的压缩包 Python 自带就能解压。只有当你要下 .7z 或 .rar 格式的绿色软件时才需要 7-Zip。需要的话 co-dl 会给你官方直链，手动装一下即可。
 
 **Q：我是 Mac 或 Linux？**
-A：本引导是 Windows 专用。Mac 用 `brew install python`，Linux 用系统包管理器（`apt install python3` 等）装 Python 3.10+ 和 pip 即可，co-dl 的检测脚本目前仅面向 Windows。
+A：本项目只支持 Windows 10/11，不做 macOS / Linux 适配，也没有计划提供。检测、签名校验、PATH 刷新与安装编排全部依赖 Windows 原生能力（PowerShell、Authenticode、注册表），在其他平台无法正常工作；请改用对应平台的官方包管理器，不要尝试套用本 Skill。
